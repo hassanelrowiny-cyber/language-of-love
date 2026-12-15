@@ -75,7 +75,9 @@ label.toggle input { accent-color: #ff5fa8; }
 .chooser .card p { font-size: 14px; margin: 0; }
 
 @media (max-width: 640px) {
-  .title-block { bottom: 168px; }
+  .title-block { bottom: 218px; }
+  .title-block h1 { font-size: 30px; }
+  .title-block .sub { font-size: 10px; }
   .music-box { width: 132px; top: auto; bottom: 178px; right: 10px; }
   .music-box iframe { height: 68px; }
   .counters { font-size: 12px; }
