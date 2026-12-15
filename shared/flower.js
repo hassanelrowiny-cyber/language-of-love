@@ -1,6 +1,6 @@
-// The language of love — real 3D flower (Three.js WebGL).
+// The language of love — real 3D bouquet (Three.js WebGL).
 //
-// A rose formed from thousands of tiny repeated phrases:
+// A bouquet of roses formed from thousands of tiny repeated phrases:
 //  - Petals are layered parametric surfaces arranged by phyllotaxis
 //    (golden angle 137.508°), morphing from a closed bud to an open bloom.
 //  - Every phrase is an instanced quad sampling one canvas text atlas
@@ -8,19 +8,60 @@
 //    tangent to their surface (aligned to the local petal frame, so the
 //    words wrap the rose instead of striping horizontally); stem phrases
 //    stay camera-facing billboards so they stay legible in close-up.
-//  - Timeline: scattered phrases -> converge -> stem grows -> bud forms ->
-//    bud opens / blooms -> camera zooms in and orbits -> quote.
+//  - Timeline: scattered phrases -> converge -> stems grow -> buds form ->
+//    buds bloom (centre first, then outer heads) -> camera orbits -> quote.
 // No ES modules, no fetch, no CDN: Three.js is bundled in shared/vendor/ so
-// the ZIP works offline from file:// (only the YouTube music needs internet).
+// the ZIP works offline from file://.
 (function () {
   "use strict";
   var TOTAL_SENTENCES = 22186;
   var GOLDEN = 2.399963229728653; // golden angle, radians (137.508°)
+  // Colour palettes the visitor can choose before the bouquet starts.
+  // Each palette recolours the whole bouquet coherently: main heads,
+  // accent heads (red/purple/cream families in the shader) and ribbon.
   var PALETTES = {
-    pink:   ["#c2185b", "#e84393", "#ff5fa8", "#ff8fbf", "#ffc2dd"],
-    red:    ["#c1121f", "#e2231a", "#ff4d42", "#ff7a6b", "#ffb3ab"],
-    purple: ["#7e22ce", "#a855f7", "#c084fc", "#d8b4fe", "#e9d5ff"],
-    gold:   ["#d97706", "#f5b942", "#ffcf6b", "#ffe29a", "#fff3c4"]
+    mixed: { name: "Mixed Bouquet", desc: "Pink, red, purple & cream together",
+      main: ["#c2185b", "#e84393", "#ff5fa8", "#ff8fbf", "#ffc2dd"],
+      accents: {
+        red:    ["#8f0f1d", "#c1121f", "#e5383b", "#ff6b5e", "#ffa69e"],
+        purple: ["#5b21b6", "#7e22ce", "#a855f7", "#c084fc", "#e9d5ff"],
+        cream:  ["#c98a5e", "#e8b07d", "#f6cf9f", "#ffe3ba", "#fff3dd"] } },
+    pink: { name: "Pink Blush", desc: "Soft romantic pinks",
+      main: ["#c2185b", "#e84393", "#ff5fa8", "#ff8fbf", "#ffc2dd"],
+      accents: {
+        red:    ["#ad1457", "#d81b60", "#ec407a", "#f48fb1", "#f8bbd0"],
+        purple: ["#c2185b", "#e91e63", "#f06292", "#f8bbd0", "#fce4ec"],
+        cream:  ["#e8a7bd", "#f3c1d3", "#f8d7e3", "#fdeef4", "#fff7fa"] } },
+    red: { name: "Deep Red", desc: "Classic red roses",
+      main: ["#7f1d1d", "#b91c1c", "#dc2626", "#ef4444", "#fca5a5"],
+      accents: {
+        red:    ["#450a0a", "#7f1d1d", "#991b1b", "#dc2626", "#f87171"],
+        purple: ["#831843", "#9d174d", "#be185d", "#ec4899", "#f9a8d4"],
+        cream:  ["#e8b07d", "#f0c297", "#f6d7b8", "#ffe9d2", "#fff6ea"] } },
+    purple: { name: "Purple Dream", desc: "Violet and lavender",
+      main: ["#6d28d9", "#8b5cf6", "#a78bfa", "#c4b5fd", "#ede9fe"],
+      accents: {
+        red:    ["#701a75", "#a21caf", "#c026d3", "#e879f9", "#f5d0fe"],
+        purple: ["#4c1d95", "#6d28d9", "#8b5cf6", "#c4b5fd", "#ede9fe"],
+        cream:  ["#c4b5fd", "#d8ccfe", "#e6dfff", "#f2efff", "#faf8ff"] } },
+    gold: { name: "Golden Cream", desc: "Warm gold and cream",
+      main: ["#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fde68a"],
+      accents: {
+        red:    ["#9a3412", "#c2410c", "#ea580c", "#fb923c", "#fed7aa"],
+        purple: ["#92400e", "#b45309", "#d97706", "#fbbf24", "#fef3c7"],
+        cream:  ["#e8b07d", "#f3cf9f", "#f9e2ba", "#fff0d6", "#fffaf0"] } },
+    peach: { name: "Peach Sorbet", desc: "Peach, coral and apricot",
+      main: ["#e11d48", "#fb7185", "#fda4af", "#fecdd3", "#ffe4e6"],
+      accents: {
+        red:    ["#c2410c", "#ea580c", "#fb923c", "#fdba74", "#ffedd5"],
+        purple: ["#db2777", "#ec4899", "#f472b6", "#f9a8d4", "#fbcfe8"],
+        cream:  ["#f0ab8a", "#f7c3a5", "#fbd9c3", "#fdeadd", "#fff6ef"] } },
+    blue: { name: "Midnight Blue", desc: "Deep blue and sky",
+      main: ["#1e3a8a", "#2563eb", "#3b82f6", "#93c5fd", "#dbeafe"],
+      accents: {
+        red:    ["#312e81", "#4338ca", "#6366f1", "#a5b4fc", "#e0e7ff"],
+        purple: ["#581c87", "#7e22ce", "#a855f7", "#d8b4fe", "#f3e8ff"],
+        cream:  ["#93c5fd", "#bfdbfe", "#dbeafe", "#eff6ff", "#f8fbff"] } }
   };
   var GREENS = ["#16a34a", "#22c55e", "#4ade80", "#86efac"];
   // Stage targets on the 0..1 timeline. Stem grows first, then the bud
@@ -138,8 +179,8 @@
     var z = r * Math.sin(phi) * Math.cos(theta) * 0.92;
     if (open >= 1) return { x: x, y: y, z: z };
     // Bud: same surface squeezed narrow (tapered at the base) and tall.
-    var taper = 0.42 + 0.26 * smooth((y - 1.35) / 1.45);
-    var bx = x * taper, by = 1.62 + (y - HEAD_CY) * 1.18, bz = z * taper;
+    var taper = 0.50 + 0.22 * smooth((y - 1.35) / 1.45);
+    var bx = x * taper, by = 1.66 + (y - HEAD_CY) * 1.05, bz = z * taper;
     return { x: lerp(bx, x, open), y: lerp(by, y, open), z: lerp(bz, z, open) };
   }
   function roseFrame(li, def, u, v, open) {
@@ -148,12 +189,95 @@
     });
   }
 
+  // ---- bouquet layout ----------------------------------------------------
+  // Eight roses: one large centre head, a ring around it at varied heights
+  // and depths, each tilted gently outward. shadeBase selects the colour
+  // family in the shader (0 main palette, 10 red, 20 purple, 30 cream).
+  // delay staggers the bloom: centre first, outer heads after.
+  var HEADS = [
+    { x:  0.00, y: 1.72, z:  0.28, s: 0.74, tiltX:  0.10, tiltZ:  0.00, delay: 0.000, shadeBase: 0 },
+    { x: -1.28, y: 1.28, z:  0.02, s: 0.58, tiltX:  0.06, tiltZ:  0.30, delay: 0.045, shadeBase: 10 },
+    { x:  1.30, y: 1.34, z:  0.06, s: 0.60, tiltX:  0.06, tiltZ: -0.30, delay: 0.055, shadeBase: 0 },
+    { x: -0.88, y: 2.02, z: -0.55, s: 0.55, tiltX: -0.10, tiltZ:  0.20, delay: 0.070, shadeBase: 20 },
+    { x:  0.92, y: 2.08, z: -0.50, s: 0.56, tiltX: -0.10, tiltZ: -0.20, delay: 0.080, shadeBase: 30 },
+    { x: -0.82, y: 0.72, z:  0.58, s: 0.52, tiltX:  0.22, tiltZ:  0.24, delay: 0.090, shadeBase: 0 },
+    { x:  0.86, y: 0.78, z:  0.52, s: 0.53, tiltX:  0.22, tiltZ: -0.24, delay: 0.100, shadeBase: 10 },
+    { x:  0.02, y: 2.42, z: -0.38, s: 0.50, tiltX: -0.16, tiltZ:  0.04, delay: 0.035, shadeBase: 0 }
+  ];
+  function rotateHeadVec(head, v) {
+    // rotate around Z (outward lean), then X (forward/back lean)
+    var cz = Math.cos(head.tiltZ), sz = Math.sin(head.tiltZ);
+    var x1 = v.x * cz - v.y * sz, y1 = v.x * sz + v.y * cz, z1 = v.z;
+    var cx = Math.cos(head.tiltX), sx = Math.sin(head.tiltX);
+    return { x: x1, y: y1 * cx - z1 * sx, z: y1 * sx + z1 * cx };
+  }
+  function headPoint(head, p) {
+    var local = { x: p.x * head.s, y: (p.y - HEAD_CY) * head.s, z: p.z * head.s };
+    var r = rotateHeadVec(head, local);
+    return { x: r.x + head.x, y: r.y + head.y, z: r.z + head.z };
+  }
+  function headFrame(head, frame) {
+    return { right: rotateHeadVec(head, frame.right), up: rotateHeadVec(head, frame.up) };
+  }
+  // Stem curve for one head: from under the head, sweeping in to the
+  // bundle point where all stems meet inside the wrap.
+  function headStemCurve(head) {
+    var base = headPoint(head, { x: 0, y: HEAD_CY - 1.30, z: 0 });
+    return [
+      base,
+      { x: head.x * 0.72, y: Math.min(base.y - 0.55, 0.15), z: head.z * 0.72 },
+      { x: head.x * 0.34, y: -0.72, z: head.z * 0.34 },
+      { x: head.x * 0.10, y: -1.48, z: head.z * 0.10 },
+      { x: 0, y: -2.30, z: 0 }
+    ];
+  }
+  function bezier(points, t) {
+    // Catmull-Rom through the control points (same curve family as tubes)
+    var n = points.length - 1;
+    var ft = clamp(t, 0, 0.9999) * n, seg = Math.floor(ft), u = ft - seg;
+    var p0 = points[Math.max(0, seg - 1)], p1 = points[seg];
+    var p2 = points[Math.min(n, seg + 1)], p3 = points[Math.min(n, seg + 2)];
+    function cr(a, b, c, d) {
+      return 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u +
+        (-a + 3 * b - 3 * c + d) * u * u * u);
+    }
+    return { x: cr(p0.x, p1.x, p2.x, p3.x), y: cr(p0.y, p1.y, p2.y, p3.y), z: cr(p0.z, p1.z, p2.z, p3.z) };
+  }
+  // Filler leaf tucked between heads: origin, outward direction, length.
+  function fillerLeafPoint(leaf, u, v) {
+    var widthProfile = Math.sin(Math.PI * (0.06 + 0.88 * v));
+    var along = v * leaf.len;
+    var dirx = Math.sin(leaf.theta), dirz = Math.cos(leaf.theta);
+    var sidex = dirz, sidez = -dirx;
+    return {
+      x: leaf.x + dirx * along * 0.88 + sidex * u * 0.30 * widthProfile,
+      y: leaf.y + Math.sin(v * Math.PI * 0.60) * 0.34 - v * v * 0.42 - Math.abs(u) * 0.08,
+      z: leaf.z + dirz * along * 0.88 + sidez * u * 0.30 * widthProfile
+    };
+  }
+  var FILLER_LEAVES = [
+    { x: -0.55, y: 0.55, z: 0.30, theta: -1.15, len: 1.15 },
+    { x:  0.58, y: 0.60, z: 0.26, theta:  1.18, len: 1.18 },
+    { x: -1.05, y: 1.05, z: -0.25, theta: -1.75, len: 1.05 },
+    { x:  1.08, y: 1.12, z: -0.22, theta:  1.78, len: 1.05 },
+    { x: -0.35, y: 1.30, z: -0.55, theta: -2.55, len: 0.95 },
+    { x:  0.38, y: 1.38, z: -0.52, theta:  2.58, len: 0.95 },
+    { x:  0.00, y: 0.30, z: 0.55, theta:  0.15, len: 1.00 },
+    { x: -0.70, y: -0.15, z: 0.35, theta: -1.35, len: 1.10 },
+    { x:  0.72, y: -0.08, z: 0.32, theta:  1.38, len: 1.10 }
+  ];
+  // Bouquet wrap: a soft paper cone gathering the stems, ribbon at its neck.
+  function wrapPoint(theta, v) {
+    // v: 0 top rim -> 1 bottom tip
+    var y = lerp(-0.55, -2.48, v);
+    var r = lerp(1.08, 0.27, Math.pow(v, 0.82)) * (1 + 0.035 * Math.sin(theta * 9 + v * 2));
+    return { x: r * Math.sin(theta), y: y, z: r * Math.cos(theta) };
+  }
+
   window.initFlower = function (root, options) {
     options = options || {};
     var data = options.data || window.LANGUAGE_DATA || [{ lang: "English", text: "I love you" }];
-    var kicker = options.kicker || ("I love you × " + fmt(TOTAL_SENTENCES));
-    var titleHtml = options.titleHtml || 'the language<br>of <span class="love">love</span>';
-    var ariaLabel = options.ariaLabel || "A 3D flower formed from I love you phrases in many languages";
+    var ariaLabel = options.ariaLabel || "A 3D bouquet of roses formed from love phrases in many languages";
     var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var isMobile = Math.min(window.innerWidth, window.innerHeight) < 700 ||
       (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
@@ -164,11 +288,8 @@
         '<div id="flowerCanvas" role="img" aria-label="' + ariaLabel + '"></div>' +
         '<div class="counters">sentences <b data-c="sent">0</b> / ' + fmt(TOTAL_SENTENCES) +
           '<br>languages <b data-c="lang">0</b> / ' + data.length + '</div>' +
-        '<div class="quote-line" data-c="quote"></div>' +
+        '<h1 class="bouquet-title">Since I couldn\'t give you a real bouquet, I made one for you.</h1>' +
         '<div class="phrase-pop" data-c="pop"><div class="phrase"></div><div class="lang"></div></div>' +
-        '<div class="title-block"><div class="kicker">' + kicker + '</div>' +
-          '<h1>' + titleHtml + '</h1>' +
-          '<span class="sub">&gt;_ ' + data.length + ' languages &middot; one flower &middot; pure code</span></div>' +
         '<div class="controls">' +
           '<div class="row">' +
             '<button type="button" data-act="play">▶ Play</button>' +
@@ -180,8 +301,12 @@
               return '<button type="button" data-stage="' + s + '">' + s + '</button>';
             }).join("") +
             Object.keys(PALETTES).map(function (c) {
-              return '<button type="button" class="swatch' + (c === "pink" ? " active" : "") +
-                '" data-color="' + c + '" aria-label="' + c + ' flower" title="' + c + '"></button>';
+              var pal = PALETTES[c];
+              return '<button type="button" class="swatch' + (c === "mixed" ? " active" : "") +
+                '" data-color="' + c + '" aria-label="' + pal.name + ' bouquet" title="' + pal.name +
+                '" style="background:linear-gradient(135deg,' + pal.main[1] + ' 0 45%,' +
+                pal.accents.red[2] + ' 45% 70%,' + pal.accents.purple[2] + ' 70% 88%,' +
+                pal.accents.cream[2] + ' 88%)"></button>';
             }).join("") +
             '<label class="toggle"><input type="checkbox" data-act="rotate"' + (reduced ? "" : " checked") + '> auto-rotate</label>' +
           '</div>' +
@@ -193,6 +318,24 @@
             '<button type="button" data-act="random">💬 Random phrase</button>' +
           '</div>' +
         '</div>' +
+        '<div class="color-picker hidden" data-c="picker" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">' +
+          '<div class="picker-card">' +
+            '<div class="picker-emoji" aria-hidden="true">💐</div>' +
+            '<h2 id="pickerTitle">Choose your bouquet colour</h2>' +
+            '<p>Pick a colour, and your bouquet will bloom in it.</p>' +
+            '<div class="picker-grid">' +
+            Object.keys(PALETTES).map(function (c) {
+              var pal = PALETTES[c];
+              return '<button type="button" class="palette-card" data-pick="' + c + '" aria-label="Choose ' + pal.name + '">' +
+                '<span class="palette-swatch" style="background:linear-gradient(135deg,' +
+                  pal.main[0] + ',' + pal.main[2] + ' 38%,' + pal.accents.red[2] + ' 62%,' +
+                  pal.accents.purple[2] + ' 82%,' + pal.accents.cream[3] + ')"></span>' +
+                '<span class="palette-name">' + pal.name + '</span>' +
+                '<span class="palette-desc">' + pal.desc + '</span></button>';
+            }).join("") +
+            '</div>' +
+          '</div>' +
+        '</div>' +
       '</div>';
 
     var wrap = root.querySelector(".stage-wrap");
@@ -200,7 +343,6 @@
     var sentEl = root.querySelector('[data-c="sent"]');
     var langEl = root.querySelector('[data-c="lang"]');
     var popEl = root.querySelector('[data-c="pop"]');
-    var quoteEl = root.querySelector('[data-c="quote"]');
     var playBtn = root.querySelector('[data-act="play"]');
     var progressEl = root.querySelector('[data-act="progress"]');
     var rotateEl = root.querySelector('[data-act="rotate"]');
@@ -208,7 +350,7 @@
 
     if (!window.THREE) {
       mount.innerHTML = '<p style="padding:120px 24px;text-align:center">🌸 The 3D flower could not start on this device.</p>';
-      return { start: function () {}, showQuote: function () {}, randomPhrase: function () {} };
+      return { start: function () {}, randomPhrase: function () {} };
     }
 
     // ---- deterministic random -------------------------------------------
@@ -221,7 +363,7 @@
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     } catch (e) {
       mount.innerHTML = '<p style="padding:120px 24px;text-align:center">🌸 WebGL is not available on this device.</p>';
-      return { start: function () {}, showQuote: function () {}, randomPhrase: function () {} };
+      return { start: function () {}, randomPhrase: function () {} };
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     mount.appendChild(renderer.domElement);
@@ -230,8 +372,8 @@
     var scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x000000, 0.012);
     var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    var CAM_TARGET = new THREE.Vector3(0, 0.05, 0);
-    camera.position.set(3.2, 1.6, 10.5);
+    var CAM_TARGET = new THREE.Vector3(0, 0.12, 0);
+    camera.position.set(3.4, 1.8, 12.5);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.75));
     var key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(4, 6, 6); scene.add(key);
@@ -271,41 +413,10 @@
     atlas.minFilter = THREE.LinearMipmapLinearFilter;
     atlas.magFilter = THREE.LinearFilter;
 
-    // ---- petal / sepal / leaf / stem solid geometry ----------------------
-    // Translucent solid surfaces under the text give the rose real layered
-    // 3D volume and shading; the phrases sit on these same surfaces.
-    function petalGeometry(layer) {
-      var segU = 14, segV = 18;
-      var positions = [], colors = [], indices = [];
-      var cInner = new THREE.Color(0x8a8a8a), cOuter = new THREE.Color(0xffffff), tmpC = new THREE.Color();
-      for (var j = 0; j <= segV; j++) {
-        for (var i = 0; i <= segU; i++) {
-          var u = i / segU, v = j / segV;
-          var p = petalLocal(layer, u, v, 0);
-          positions.push(p.x, p.y, p.z);
-          tmpC.copy(cInner).lerp(cOuter, Math.pow(v, 1.4));
-          var edge = 1 - Math.abs(u - 0.5) * 0.95;
-          colors.push(tmpC.r * edge, tmpC.g * edge, tmpC.b * edge);
-        }
-      }
-      for (var jj = 0; jj < segV; jj++) {
-        for (var ii = 0; ii < segU; ii++) {
-          var a = jj * (segU + 1) + ii, b = a + 1, c = a + segU + 1, d = c + 1;
-          indices.push(a, c, b, b, c, d);
-        }
-      }
-      var geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-      geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-      geo.setIndex(indices);
-      geo.computeVertexNormals();
-      return geo;
-    }
-
-    // Solid layered petals under the phrases: distinct scalloped surfaces
-    // with dark gaps between them, so the bloom reads as a rose, not a dome.
-    // petalDefs is shared with the phrase particles so words sit exactly on
-    // these petals (same azimuth, phase, length and tilt jitter).
+    // ---- bouquet solid geometry: stems, wrap, ribbon ---------------------
+    // The rose heads and leaves are formed by phrases alone; solid geometry
+    // is only the thin stems converging into a soft paper wrap with a
+    // ribbon, so the bouquet reads as a wrapped bouquet, not loose flowers.
     var petalDefs = LAYERS.map(function (layer, li) {
       var defs = [];
       for (var k = 0; k < layer.count; k++) {
@@ -318,103 +429,76 @@
       }
       return defs;
     });
-    var petalMaterials = LAYERS.map(function (layer, li) {
-      var col = new THREE.Color(PALETTES.pink[Math.min(4, li)]);
-      return new THREE.MeshStandardMaterial({
-        color: col, vertexColors: true, transparent: true,
-        opacity: 0.10 + li * 0.018, roughness: 0.55,
-        side: THREE.DoubleSide, depthWrite: false,
-        emissive: col, emissiveIntensity: 0.38
-      });
-    });
-    var petals = [];
-    LAYERS.forEach(function (layer, li) {
-      var geo = petalGeometry(layer);
-      petalDefs[li].forEach(function (def) {
-        var group = new THREE.Group();
-        group.position.set(Math.sin(def.theta) * layer.baseR, layer.baseY, Math.cos(def.theta) * layer.baseR);
-        group.rotation.order = "YXZ";
-        group.rotation.y = def.theta;
-        var mesh = new THREE.Mesh(geo, petalMaterials[li]);
-        mesh.renderOrder = 1;
-        group.add(mesh);
-        flowerGroup.add(group);
-        petals.push({ mesh: mesh, layer: layer, li: li, def: def });
-      });
-    });
-
-    // Sepals: green pointed petals hugging the bud, folding back at bloom.
     var sepalLayer = { len: 0.50, wid: 0.24, budTilt: 0.32, bloomTilt: 2.00, baseR: 0.22, baseY: 1.22 };
-    var greenMaterial = new THREE.MeshStandardMaterial({
-      color: 0x1d9e4b, vertexColors: true, transparent: true, opacity: 0.05,
-      roughness: 0.6, side: THREE.DoubleSide, depthWrite: false,
-      emissive: 0x0a3d1e, emissiveIntensity: 0.4
+
+    var stemMaterial = new THREE.MeshStandardMaterial({
+      color: 0x084d24, roughness: 0.7, emissive: 0x052e16, emissiveIntensity: 0.14
     });
-    var sepals = [];
-    for (var sIdx = 0; sIdx < 6; sIdx++) {
-      var sTheta = (sIdx / 6) * Math.PI * 2 + 0.4;
-      var sGroup = new THREE.Group();
-      sGroup.position.set(Math.sin(sTheta) * sepalLayer.baseR, sepalLayer.baseY, Math.cos(sTheta) * sepalLayer.baseR);
-      sGroup.rotation.order = "YXZ";
-      sGroup.rotation.y = sTheta;
-      var sMesh = new THREE.Mesh(petalGeometry(sepalLayer), greenMaterial);
-      sMesh.renderOrder = 1;
-      sGroup.add(sMesh);
-      flowerGroup.add(sGroup);
-      sepals.push({ group: sGroup, mesh: sMesh });
-    }
-
-    // Stem: gently curved tube.
-    var stemCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.10, -2.55, 0),
-      new THREE.Vector3(-0.14, -1.75, 0.05),
-      new THREE.Vector3(0.12, -0.95, -0.04),
-      new THREE.Vector3(-0.05, -0.15, 0.02),
-      new THREE.Vector3(0, 1.08, 0)
-    ]);
-    var stemMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(stemCurve, 48, 0.032, 10, false),
-      new THREE.MeshStandardMaterial({ color: 0x0a5c2a, roughness: 0.7, emissive: 0x073d1c, emissiveIntensity: 0.12 })
-    );
-    flowerGroup.add(stemMesh);
-
-    // Leaves: parametric surfaces reaching out from the stem, drooping.
-    function leafPoint(side, baseY, u, v) {
-      // v along leaf (0 base -> 1 tip), u across (-1..1)
-      var len = 1.05;
-      var widthProfile = Math.sin(Math.PI * (0.06 + 0.88 * v));
-      var along = v * len;
-      var x = side * (0.08 + along * 0.92);
-      var y = baseY + Math.sin(v * Math.PI * 0.62) * 0.42 - v * v * 0.55 + Math.abs(u) * -0.10;
-      var z = u * 0.34 * widthProfile + Math.sin(v * 3.1) * 0.05;
-      return { x: x, y: y, z: z };
-    }
-    var leaves = [];
-    [{side:-1,baseY:-0.95},{side:1,baseY:-1.55}].forEach(function (cfg) {
-      var segU = 10, segV = 16, positions = [], colors = [], indices = [];
-      for (var j = 0; j <= segV; j++) {
-        for (var i = 0; i <= segU; i++) {
-          var u = (i / segU) * 2 - 1, v = j / segV;
-          var p = leafPoint(cfg.side, cfg.baseY, u, v);
-          positions.push(p.x, p.y, p.z);
-          var shade = 0.55 + 0.45 * v;
-          colors.push(shade, shade, shade);
-        }
-      }
-      for (var jj = 0; jj < segV; jj++) for (var ii = 0; ii < segU; ii++) {
-        var a = jj * (segU + 1) + ii, b = a + 1, c = a + segU + 1, d = c + 1;
-        indices.push(a, c, b, b, c, d);
-      }
-      var geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-      geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-      geo.setIndex(indices);
-      geo.computeVertexNormals();
-      var mesh = new THREE.Mesh(geo, greenMaterial);
-      mesh.renderOrder = 1;
+    var stemMeshes = HEADS.map(function (head) {
+      var pts = headStemCurve(head).slice().reverse().map(function (pt) {
+        return new THREE.Vector3(pt.x, pt.y, pt.z);
+      });
+      var curve = new THREE.CatmullRomCurve3(pts);
+      var geo = new THREE.TubeGeometry(curve, 40, 0.020, 8, false);
+      var mesh = new THREE.Mesh(geo, stemMaterial);
+      mesh.userData.indexCount = geo.index.count;
       flowerGroup.add(mesh);
-      leaves.push({ mesh: mesh, side: cfg.side, baseY: cfg.baseY });
+      return mesh;
     });
+
+    // Wrap: lathe of the same cone the wrap phrases sit on, blush paper.
+    var wrapProfile = [];
+    for (var wi = 0; wi <= 12; wi++) {
+      var wv = wi / 12;
+      wrapProfile.push(new THREE.Vector2(
+        Math.max(0.02, lerp(1.08, 0.27, Math.pow(wv, 0.82))), lerp(-0.55, -2.48, wv)));
+    }
+    var wrapMaterial = new THREE.MeshStandardMaterial({
+      color: 0xe8a7bd, transparent: true, opacity: 0.55, roughness: 0.85,
+      side: THREE.FrontSide, depthWrite: true,
+      emissive: 0x7a3049, emissiveIntensity: 0.55
+    });
+    var wrapMesh = new THREE.Mesh(new THREE.LatheGeometry(wrapProfile, 56), wrapMaterial);
+    wrapMesh.renderOrder = 1;
+    flowerGroup.add(wrapMesh);
+    // Scalloped paper rim at the top of the wrap.
+    var rimPoints = [];
+    for (var ri = 0; ri <= 72; ri++) {
+      var rTheta = (ri / 72) * Math.PI * 2;
+      var rp = wrapPoint(rTheta, 0);
+      rimPoints.push(new THREE.Vector3(rp.x, rp.y + 0.05 * Math.sin(rTheta * 9), rp.z));
+    }
+    var rimMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPoints, true), 96, 0.009, 6, true),
+      new THREE.MeshStandardMaterial({ color: 0xe88bb0, roughness: 0.6, emissive: 0x6b2a44, emissiveIntensity: 0.35 }));
+    flowerGroup.add(rimMesh);
+
+    // Ribbon: satin band around the neck of the wrap plus a small bow.
+    var ribbonMaterial = new THREE.MeshStandardMaterial({
+      color: 0xe84393, roughness: 0.35, emissive: 0x7a103f, emissiveIntensity: 0.55
+    });
+    var ribbon = new THREE.Group();
+    var band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.475, 0.425, 0.24, 48, 1, true), ribbonMaterial);
+    ribbon.add(band);
+    [-1, 1].forEach(function (side) {
+      var loop = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), ribbonMaterial);
+      loop.scale.set(1.45, 0.72, 0.42);
+      loop.position.set(side * 0.24, 0.03, 0.44);
+      loop.rotation.z = side * 0.55;
+      ribbon.add(loop);
+      var tail = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 12), ribbonMaterial);
+      tail.scale.set(1, 1, 0.35);
+      tail.position.set(side * 0.15, -0.30, 0.44);
+      tail.rotation.z = side * 0.38 + Math.PI;
+      ribbon.add(tail);
+    });
+    var knot = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 12), ribbonMaterial);
+    knot.scale.set(1, 0.85, 0.7);
+    knot.position.set(0, 0, 0.48);
+    ribbon.add(knot);
+    ribbon.position.y = -1.78;
+    flowerGroup.add(ribbon);
 
     // Soft glow behind the bloom + stars.
     var glowCanvas = document.createElement("canvas");
@@ -429,8 +513,8 @@
       map: new THREE.CanvasTexture(glowCanvas), transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    glow.position.set(0, 1.90, -0.6);
-    glow.scale.set(4.8, 4.8, 1);
+    glow.position.set(0, 1.45, -0.9);
+    glow.scale.set(7.2, 6.2, 1);
     glow.renderOrder = 0;
     flowerGroup.add(glow);
 
@@ -461,85 +545,110 @@
     var aRightBloom = new Float32Array(PARTICLE_COUNT * 3);
     var aUpBloom = new Float32Array(PARTICLE_COUNT * 3);
 
+    // Head weights by area so the centre rose is densest, outer heads a
+    // little lighter; total phrase count is unchanged.
+    var headWeights = HEADS.map(function (h) { return h.s * h.s; });
+    var headWeightSum = headWeights.reduce(function (a, b) { return a + b; }, 0);
+    function pickHead() {
+      var r = rnd() * headWeightSum;
+      for (var hi = 0; hi < HEADS.length; hi++) {
+        r -= headWeights[hi];
+        if (r <= 0) return HEADS[hi];
+      }
+      return HEADS[0];
+    }
+
     for (var i = 0; i < PARTICLE_COUNT; i++) {
       var roll = rnd();
-      var kind = roll < 0.875 ? "petal" : (roll < 0.925 ? "stem" : (roll < 0.985 ? "leaf" : "sepal"));
+      var kind = roll < 0.82 ? "petal" : (roll < 0.865 ? "stem" :
+        (roll < 0.925 ? "leaf" : (roll < 0.98 ? "wrap" : "sepal")));
       var bud, bloom, threshold, glyphH, shadeCode, bloomDelay, brightness = 1;
       var frameBud = null, frameBloom = null, angleJitter = 0.35;
       if (kind === "petal") {
-        // Distinct layered petals: pick a layer weighted by petal area,
-        // then a point on one petal surface, keeping a margin at the petal
-        // edges so dark gaps separate neighbouring petals.
+        var head = pickHead();
         var weights = [5, 8, 11, 15, 24], wSum = 63, wr = rnd() * wSum, li = 0;
         while (li < 4 && wr > weights[li]) { wr -= weights[li]; li++; }
-        var layer = LAYERS[li];
         var def = petalDefs[li][Math.floor(rnd() * petalDefs[li].length)];
         var pu = 0.5 + (rnd() * 2 - 1) * 0.44;
         var pv = Math.pow(rnd(), 0.85);
-        bud = rosePoint(li, def, pu, pv, 0);
-        bloom = rosePoint(li, def, pu, pv, 1);
-        frameBud = roseFrame(li, def, pu, pv, 0);
-        frameBloom = roseFrame(li, def, pu, pv, 1);
+        bud = headPoint(head, rosePoint(li, def, pu, pv, 0));
+        bloom = headPoint(head, rosePoint(li, def, pu, pv, 1));
+        frameBud = headFrame(head, roseFrame(li, def, pu, pv, 0));
+        frameBloom = headFrame(head, roseFrame(li, def, pu, pv, 1));
         angleJitter = 0.12;
-        // volume fill: jitter through the petal thickness so the bloom
-        // is dense text, not a hollow shell you can see the stem through
-        var thick = (rnd() - 0.5) * 0.05, spread = 1 + (rnd() - 0.5) * 0.04;
-        bloom.x *= spread; bloom.z *= spread; bloom.y += thick;
-        bud.y += thick * 0.5;
-        threshold = 0.14 + li * 0.035 + rnd() * 0.10;
-        glyphH = lerp(0.032, 0.046, li / 4) * (0.70 + rnd() * 0.65);
-        // continuous shade: deep centre -> light rim, darker at petal base
-        shadeCode = clamp(li * 0.62 + pv * 0.48 + (rnd() - 0.5) * 0.22, 0, 4);
+        var thick = (rnd() - 0.5) * 0.04 * head.s;
+        bloom.y += thick; bud.y += thick * 0.5;
+        threshold = 0.15 + head.delay * 0.55 + li * 0.030 + rnd() * 0.09;
+        glyphH = lerp(0.035, 0.051, li / 4) * (0.55 + head.s * 0.62) * (0.72 + rnd() * 0.60);
+        shadeCode = head.shadeBase + clamp(li * 0.62 + pv * 0.48 + (rnd() - 0.5) * 0.22, 0, 4);
         brightness = (0.62 + 0.55 * Math.pow(pv, 0.55)) * (1 - Math.abs(pu - 0.5) * 1.05) * (0.85 + rnd() * 0.50);
-        bloomDelay = (4 - li) * 0.025 + rnd() * 0.03; // rim opens first, centre last
+        // centre head blooms first, outer heads follow; rim before centre
+        bloomDelay = head.delay + (4 - li) * 0.018 + rnd() * 0.022;
       } else if (kind === "stem") {
-        var s = Math.pow(rnd(), 0.9); // 0 bottom -> 1 top of stem
-        var centre = stemCurve.getPoint(s);
+        var sHead = pickHead();
+        var st2 = Math.pow(rnd(), 0.92); // 0 under head -> 1 bundle tip
+        var centre = bezier(headStemCurve(sHead), st2);
         var ang = rnd() * Math.PI * 2;
-        var rad = 0.05 + rnd() * 0.04;
+        var rad = 0.035 + rnd() * 0.035;
         bud = bloom = {
           x: centre.x + Math.cos(ang) * rad,
-          y: centre.y + (rnd() - 0.5) * 0.05,
+          y: centre.y + (rnd() - 0.5) * 0.04,
           z: centre.z + Math.sin(ang) * rad
         };
-        threshold = 0.04 + s * 0.32 + rnd() * 0.04;
-        glyphH = 0.028 + rnd() * 0.014; // larger green phrases, legible close-up
+        threshold = 0.05 + (1 - st2) * 0.05 + st2 * 0.30 + rnd() * 0.04;
+        glyphH = 0.024 + rnd() * 0.012;
         shadeCode = 5 + Math.floor(rnd() * GREENS.length);
-        brightness = 0.75 + rnd() * 0.5;
+        brightness = 0.55 + rnd() * 0.35;
         bloomDelay = 0;
       } else if (kind === "leaf") {
-        var leaf = leaves[Math.floor(rnd() * leaves.length)];
+        var leaf = FILLER_LEAVES[Math.floor(rnd() * FILLER_LEAVES.length)];
         var lu = (rnd() * 2 - 1) * 0.85, lv = Math.pow(rnd(), 0.85);
-        var lp = leafPoint(leaf.side, leaf.baseY, lu, lv);
-        bud = bloom = { x: lp.x, y: lp.y + 0.04, z: lp.z };
+        var lp = fillerLeafPoint(leaf, lu, lv);
+        bud = bloom = { x: lp.x, y: lp.y + 0.03, z: lp.z };
         frameBud = frameBloom = tangentFrame(function (du, dv) {
-          return leafPoint(leaf.side, leaf.baseY,
+          return fillerLeafPoint(leaf,
             clamp(lu + du * 2, -1, 1), clamp(lv + dv, 0, 1));
         });
         angleJitter = 0.20;
-        threshold = 0.28 + lv * 0.14 + rnd() * 0.08;
-        glyphH = 0.042 + rnd() * 0.020;
+        threshold = 0.26 + lv * 0.14 + rnd() * 0.08;
+        glyphH = 0.032 + rnd() * 0.015;
         shadeCode = 5 + Math.floor(rnd() * GREENS.length);
-        brightness = 0.75 + rnd() * 0.5;
+        brightness = 0.50 + rnd() * 0.32;
         bloomDelay = 0;
-      } else { // sepal
+      } else if (kind === "wrap") {
+        var wTheta = rnd() * Math.PI * 2;
+        var wv2 = Math.pow(rnd(), 0.9);
+        var wp = wrapPoint(wTheta, wv2);
+        bud = bloom = { x: wp.x * 1.02, y: wp.y, z: wp.z * 1.02 };
+        frameBud = frameBloom = tangentFrame(function (du, dv) {
+          return wrapPoint(wTheta + du * 2.2, clamp(wv2 + dv, 0, 1));
+        });
+        angleJitter = 0.10;
+        threshold = 0.34 + wv2 * 0.14 + rnd() * 0.06;
+        glyphH = 0.026 + rnd() * 0.012;
+        // soft cream/blush paper phrases (cream accent family, light end)
+        shadeCode = 30 + 2.4 + rnd() * 1.6;
+        brightness = 0.82 + rnd() * 0.38;
+        bloomDelay = 0;
+      } else { // sepal under a head
+        var pHead = pickHead();
         var sTheta3 = rnd() * Math.PI * 2;
         var su = 0.5 + (rnd() - 0.5) * 0.7, sv = rnd();
-        bud = petalWorld(sepalLayer, sTheta3, sepalLayer.budTilt, su, sv, 0, 0.9);
-        bloom = petalWorld(sepalLayer, sTheta3, sepalLayer.bloomTilt, su, sv, 0, 1.0);
-        frameBud = petalFrame(sepalLayer, sTheta3, sepalLayer.budTilt, su, sv, 0, 0.9, 0);
-        frameBloom = petalFrame(sepalLayer, sTheta3, sepalLayer.bloomTilt, su, sv, 0, 1.0, 0);
+        bud = headPoint(pHead, petalWorld(sepalLayer, sTheta3, sepalLayer.budTilt, su, sv, 0, 0.9));
+        bloom = headPoint(pHead, petalWorld(sepalLayer, sTheta3, sepalLayer.bloomTilt, su, sv, 0, 1.0));
+        frameBud = headFrame(pHead, petalFrame(sepalLayer, sTheta3, sepalLayer.budTilt, su, sv, 0, 0.9, 0));
+        frameBloom = headFrame(pHead, petalFrame(sepalLayer, sTheta3, sepalLayer.bloomTilt, su, sv, 0, 1.0, 0));
         angleJitter = 0.20;
-        threshold = 0.20 + rnd() * 0.14;
-        glyphH = 0.028 + rnd() * 0.016;
+        threshold = 0.20 + pHead.delay * 0.5 + rnd() * 0.12;
+        glyphH = (0.024 + rnd() * 0.014) * (0.6 + pHead.s * 0.55);
         shadeCode = 5 + Math.floor(rnd() * GREENS.length);
         brightness = 0.75 + rnd() * 0.5;
-        bloomDelay = rnd() * 0.05;
+        bloomDelay = pHead.delay + rnd() * 0.04;
       }
-      var greenScatter = kind !== "petal";
-      aScatter[i * 3]     = (rnd() - 0.5) * 8.6;
-      aScatter[i * 3 + 1] = greenScatter ? -2.7 + rnd() * 2.1 : (rnd() - 0.5) * 6.4 + 0.7;
-      aScatter[i * 3 + 2] = (rnd() - 0.5) * 5.5;
+      var greenScatter = kind === "stem" || kind === "leaf" || kind === "sepal";
+      aScatter[i * 3]     = (rnd() - 0.5) * 10.5;
+      aScatter[i * 3 + 1] = greenScatter ? -2.9 + rnd() * 2.6 : (rnd() - 0.5) * 7.2 + 0.9;
+      aScatter[i * 3 + 2] = (rnd() - 0.5) * 6.0;
       aBud[i * 3] = bud.x; aBud[i * 3 + 1] = bud.y; aBud[i * 3 + 2] = bud.z;
       aBloom[i * 3] = bloom.x; aBloom[i * 3 + 1] = bloom.y; aBloom[i * 3 + 2] = bloom.z;
       aData[i * 4] = threshold;
@@ -576,7 +685,10 @@
     quad.instanceCount = PARTICLE_COUNT;
 
     function paletteUniform(name) {
-      return PALETTES[name].map(function (hex) { return new THREE.Color(hex); });
+      return PALETTES[name].main.map(function (hex) { return new THREE.Color(hex); });
+    }
+    function accentUniform(name, family) {
+      return PALETTES[name].accents[family].map(function (hex) { return new THREE.Color(hex); });
     }
     var phraseUniforms = {
       uAtlas: { value: atlas },
@@ -585,7 +697,10 @@
       uCols: { value: COLS },
       uRows: { value: ROWS },
       uHighlight: { value: -1 },
-      uPalette: { value: paletteUniform("pink") },
+      uPalette: { value: paletteUniform("mixed") },
+      uAccentRed: { value: accentUniform("mixed", "red") },
+      uAccentPurple: { value: accentUniform("mixed", "purple") },
+      uAccentCream: { value: accentUniform("mixed", "cream") },
       uGreens: { value: GREENS.map(function (hex) { return new THREE.Color(hex); }) },
       uPixelRatio: { value: renderer.getPixelRatio() }
     };
@@ -610,6 +725,9 @@
         "uniform float uRows;",
         "uniform float uHighlight;",
         "uniform vec3 uPalette[5];",
+        "uniform vec3 uAccentRed[5];",
+        "uniform vec3 uAccentPurple[5];",
+        "uniform vec3 uAccentCream[5];",
         "uniform vec3 uGreens[4];",
         "varying vec2 vUv;",
         "varying vec3 vColor;",
@@ -623,7 +741,7 @@
         // converge: scattered -> bud/stem/leaf target
         "  float converge = smooth01((uProgress - threshold) / 0.17);",
         // bloom: bud -> open flower, outer petals first (aExtra.x delay)
-        "  float bloom = smooth01((uProgress - 0.55 - aExtra.x) / 0.26);",
+        "  float bloom = smooth01((uProgress - 0.55 - aExtra.x) / 0.22);",
         "  vec3 target = mix(aBud, aBloom, pow(bloom, 0.68));",
         // gentle swirl while travelling in, settling as it lands
         "  float swirl = (1.0 - converge) * 1.15;",
@@ -642,12 +760,33 @@
         "  float col = mod(lang, uCols);",
         "  float row = floor(lang / uCols);",
         "  vUv = vec2((col + uv.x) / uCols, 1.0 - (row + 1.0 - uv.y) / uRows);",
-        "  if (shade < 4.5) {",
-        "    float sf = clamp(shade, 0.0, 3.999);",
+        // shade families: 0-4 main palette, 5-8 greens, 10-14 red accent,",
+        // 20-24 purple accent, 30-34 cream accent / wrap paper",
+        "  if (shade < 4.5 || shade > 9.5) {",
+        "    float base = shade > 29.5 ? 30.0 : (shade > 19.5 ? 20.0 : (shade > 9.5 ? 10.0 : 0.0));",
+        "    float sf = clamp(shade - base, 0.0, 3.999);",
         "    vec3 cA = uPalette[0]; vec3 cB = uPalette[1];",
-        "    if (sf >= 1.0) { cA = uPalette[1]; cB = uPalette[2]; }",
-        "    if (sf >= 2.0) { cA = uPalette[2]; cB = uPalette[3]; }",
-        "    if (sf >= 3.0) { cA = uPalette[3]; cB = uPalette[4]; }",
+        "    if (base > 29.5) { cA = uAccentCream[0]; cB = uAccentCream[1]; }",
+        "    else if (base > 19.5) { cA = uAccentPurple[0]; cB = uAccentPurple[1]; }",
+        "    else if (base > 9.5) { cA = uAccentRed[0]; cB = uAccentRed[1]; }",
+        "    if (sf >= 1.0) {",
+        "      if (base > 29.5) { cA = uAccentCream[1]; cB = uAccentCream[2]; }",
+        "      else if (base > 19.5) { cA = uAccentPurple[1]; cB = uAccentPurple[2]; }",
+        "      else if (base > 9.5) { cA = uAccentRed[1]; cB = uAccentRed[2]; }",
+        "      else { cA = uPalette[1]; cB = uPalette[2]; }",
+        "    }",
+        "    if (sf >= 2.0) {",
+        "      if (base > 29.5) { cA = uAccentCream[2]; cB = uAccentCream[3]; }",
+        "      else if (base > 19.5) { cA = uAccentPurple[2]; cB = uAccentPurple[3]; }",
+        "      else if (base > 9.5) { cA = uAccentRed[2]; cB = uAccentRed[3]; }",
+        "      else { cA = uPalette[2]; cB = uPalette[3]; }",
+        "    }",
+        "    if (sf >= 3.0) {",
+        "      if (base > 29.5) { cA = uAccentCream[3]; cB = uAccentCream[4]; }",
+        "      else if (base > 19.5) { cA = uAccentPurple[3]; cB = uAccentPurple[4]; }",
+        "      else if (base > 9.5) { cA = uAccentRed[3]; cB = uAccentRed[4]; }",
+        "      else { cA = uPalette[3]; cB = uPalette[4]; }",
+        "    }",
         "    vColor = mix(cA, cB, fract(sf));",
         "  } else {",
         "    int gi = int(shade - 5.0 + 0.5);",
@@ -715,8 +854,8 @@
       controls.enableDamping = true;
       controls.dampingFactor = 0.06;
       controls.enablePan = false;
-      controls.minDistance = 3.0;
-      controls.maxDistance = 17;
+      controls.minDistance = 3.5;
+      controls.maxDistance = 22;
       controls.maxPolarAngle = 1.72;
       controls.autoRotateSpeed = 1.1;
     }
@@ -724,7 +863,7 @@
     var state = {
       progress: reduced ? STAGES.bloom : 0,
       target: null, playing: false, started: false,
-      color: "pink", highlightLang: -1, quoteShown: false,
+      color: "mixed", highlightLang: -1, quoteShown: false,
       userCam: false
     };
     // ?p=0.85 still-frame hook (used for screenshots / sharing a moment)
@@ -772,20 +911,42 @@
         if (btn.getAttribute("data-stage") === "quote") randomPhrase();
       });
     });
+    function applyColor(name) {
+      if (!PALETTES[name]) name = "mixed";
+      state.color = name;
+      phraseUniforms.uPalette.value = paletteUniform(name);
+      phraseUniforms.uAccentRed.value = accentUniform(name, "red");
+      phraseUniforms.uAccentPurple.value = accentUniform(name, "purple");
+      phraseUniforms.uAccentCream.value = accentUniform(name, "cream");
+      ribbonMaterial.color.set(PALETTES[name].main[1]);
+      ribbonMaterial.emissive.set(PALETTES[name].main[0]);
+      glow.material.color.set(PALETTES[name].main[1]);
+      root.querySelectorAll("[data-color]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-color") === name);
+      });
+    }
     root.querySelectorAll("[data-color]").forEach(function (btn) {
+      btn.addEventListener("click", function () { applyColor(btn.getAttribute("data-color")); });
+    });
+    // Full-screen colour picker shown before the animation starts.
+    var pickerEl = root.querySelector('[data-c="picker"]');
+    var pickerDone = null;
+    root.querySelectorAll("[data-pick]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        state.color = btn.getAttribute("data-color");
-        phraseUniforms.uPalette.value = paletteUniform(state.color);
-        petalMaterials.forEach(function (mat, li) {
-          mat.color.set(PALETTES[state.color][Math.min(4, li)]);
-          mat.emissive.set(PALETTES[state.color][Math.min(4, li)]);
-        });
-        
-        
-        glow.material.color.set(PALETTES[state.color][1]);
-        root.querySelectorAll("[data-color]").forEach(function (b) { b.classList.toggle("active", b === btn); });
+        applyColor(btn.getAttribute("data-pick"));
+        pickerEl.classList.add("hidden");
+        var done = pickerDone; pickerDone = null;
+        if (done) done(state.color);
       });
     });
+    function pickColor(onDone) {
+      pickerDone = onDone || null;
+      pickerEl.classList.remove("hidden");
+      var first = pickerEl.querySelector("[data-pick]");
+      if (first) first.focus();
+    }
+    if (params.has("color")) applyColor(params.get("color"));
+    if (params.has("picker")) pickColor(null);
     root.querySelector('[data-act="random"]').addEventListener("click", randomPhrase);
     searchEl.addEventListener("input", function () {
       var q = searchEl.value.trim().toLowerCase();
@@ -827,31 +988,31 @@
     // wide while phrases gather, closer as it blooms, then a zooming orbit
     // (close green phrases, wide side view, top-down) for the finale.
     function scriptedCamera(p, outPos, outTarget) {
-      var aspectFit = clamp(0.98 / camera.aspect, 1, 1.55);
+      // Fit the whole bouquet (about 4.0 wide x 5.7 tall) inside the clear
+      // area between the title header and the controls, on any aspect.
+      var fitDist = Math.max(10.4, (camera.aspect < 0.7 ? 5.35 : 4.55) / (camera.aspect * 0.768));
       var azimuth, polar, dist, targetY;
       if (p < 0.55) {
         var t1 = smooth(p / 0.55);
-        azimuth = lerp(-0.55, -0.18, t1);
-        polar = lerp(1.36, 1.18, t1);
-        dist = lerp(11.4, 9.6, t1);
-        targetY = lerp(-0.10, 0.55, t1);
+        azimuth = lerp(-0.50, -0.16, t1);
+        polar = lerp(1.34, 1.20, t1);
+        dist = fitDist * lerp(1.22, 1.06, t1);
+        targetY = lerp(-0.05, 0.12, t1);
       } else if (p < 0.88) {
-        // Bloom: front, slightly above, head centred filling the frame
-        // width with the stem still visible below it.
         var t2 = smooth((p - 0.55) / 0.33);
-        azimuth = lerp(-0.18, 0.22, t2);
-        polar = lerp(1.18, 1.10, t2);
-        dist = lerp(9.6, 5.4, t2);
-        targetY = lerp(0.55, 0.95, t2);
+        azimuth = lerp(-0.16, 0.20, t2);
+        polar = lerp(1.20, 1.12, t2);
+        dist = fitDist * lerp(1.06, 1.0, t2);
+        targetY = 0.12;
       } else {
+        // Finale: a gentle orbiting arc, dipping a little from above,
+        // bouquet still fully framed and uncovered.
         var t3 = (p - 0.88) / 0.12;
-        azimuth = 0.22 + t3 * 2.5;
-        polar = 1.10 - Math.sin(t3 * Math.PI) * 0.42;      // dip toward top-down
-        dist = 5.4 - Math.sin(t3 * Math.PI * 0.85) * 1.3;  // push in close, ease back
-        targetY = 0.95 + Math.sin(t3 * Math.PI) * 0.55;    // rise over the spiral centre
+        azimuth = 0.20 + Math.sin(t3 * Math.PI * 0.9) * 0.85;
+        polar = 1.12 - Math.sin(t3 * Math.PI) * 0.24;
+        dist = fitDist * (1.0 - Math.sin(t3 * Math.PI) * 0.05);
+        targetY = 0.12 + Math.sin(t3 * Math.PI) * 0.22;
       }
-      dist *= aspectFit;
-      if (camera.aspect < 0.7) targetY -= 0.55;
       outPos.set(
         CAM_TARGET.x + dist * Math.sin(polar) * Math.sin(azimuth),
         targetY + dist * Math.cos(polar),
@@ -863,7 +1024,6 @@
     // ---- main loop ----------------------------------------------------------
     var last = performance.now();
     var desiredPos = new THREE.Vector3(), desiredTarget = new THREE.Vector3();
-    var titleBlock = root.querySelector(".title-block");
     function frame(now) {
       requestAnimationFrame(frame);
       var dt = Math.min((now - last) / 1000, 0.05); last = now;
@@ -887,38 +1047,23 @@
       phraseUniforms.uTime.value = reduced ? 0 : time;
       phraseUniforms.uHighlight.value = state.highlightLang;
 
-      petals.forEach(function (petal) {
-        var bloom = smooth((p - 0.55 - (4 - petal.li) * 0.025) / 0.26);
-        petal.mesh.rotation.x = lerp(
-          petal.layer.budTilt + petal.def.tiltJitter * 0.4,
-          petal.layer.bloomTilt + petal.def.tiltJitter, bloom);
-        var grow = smooth((p - 0.13 - petal.li * 0.02) / 0.30);
-        petal.mesh.scale.set(
-          Math.max(grow, 0.001),
-          Math.max(grow, 0.001) * petal.def.lenScale *
-            lerp(petal.layer.budScale, petal.layer.bloomScale, bloom),
-          Math.max(grow, 0.001));
-        petal.mesh.visible = false; // phrases alone form the head; solids read as grey shards
+      // Stems draw in from the bundle upward as they grow.
+      var stemGrow = smooth((p - 0.04) / 0.36);
+      stemMeshes.forEach(function (mesh, mi) {
+        var g = smooth((p - 0.04 - HEADS[mi].delay * 0.5) / 0.36);
+        var count = Math.floor(mesh.userData.indexCount * g / 3) * 3;
+        mesh.geometry.setDrawRange(0, count);
+        mesh.visible = count > 0;
       });
-      sepals.forEach(function (sepal) {
-        var bloom = smooth((p - 0.68) / 0.25);
-        sepal.mesh.rotation.x = lerp(sepalLayer.budTilt, sepalLayer.bloomTilt, bloom);
-        var grow = 0.3 + 0.7 * smooth((p - 0.14) / 0.3);
-        sepal.mesh.scale.set(grow, grow, grow);
-        sepal.mesh.visible = p > 0.10;
-      });
-      var stemGrow = smooth((p - 0.03) / 0.36);
-      stemMesh.scale.set(1, Math.max(stemGrow, 0.001), 1);
-      stemMesh.position.y = -2.55 * (1 - stemGrow);
-      stemMesh.visible = stemGrow > 0.14;
-      leaves.forEach(function (leaf, li) {
-        var lg = smooth((p - 0.26 - li * 0.05) / 0.22);
-        leaf.mesh.scale.set(Math.max(lg, 0.001), Math.max(lg, 0.001), Math.max(lg, 0.001));
-        leaf.mesh.visible = false; // leaf phrases alone; solid leaf read as a dark blob
-      });
-      glow.material.opacity = 0.12 * smooth((p - 0.55) / 0.33);
-      if (!reduced) flowerGroup.rotation.y = Math.sin(time * 0.11) * 0.05;
-      titleBlock.style.opacity = String(1 - 0.90 * smooth((p - 0.52) / 0.26));
+      // Wrap + ribbon gather in once the stems have mostly grown.
+      var wrapGrow = smooth((p - 0.30) / 0.24);
+      wrapMesh.visible = rimMesh.visible = wrapGrow > 0.02;
+      wrapMaterial.opacity = 0.55 * wrapGrow;
+      var ribbonGrow = smooth((p - 0.46) / 0.16);
+      ribbon.visible = ribbonGrow > 0.02;
+      ribbon.scale.setScalar(Math.max(ribbonGrow, 0.001));
+      glow.material.opacity = 0.13 * smooth((p - 0.55) / 0.33);
+      if (!reduced) flowerGroup.rotation.y = Math.sin(time * 0.11) * 0.04;
 
       // camera: scripted reel move until the visitor grabs it
       if (!state.userCam) {
@@ -951,17 +1096,15 @@
         if (reduced) { state.progress = Math.max(state.progress, STAGES.bloom); setPlaying(false); }
         else setPlaying(true);
       },
-      showQuote: function (text) {
-        quoteEl.textContent = text;
-        quoteEl.classList.add("show");
-      },
       randomPhrase: randomPhrase,
+      pickColor: pickColor,
+      applyColor: applyColor,
       setProgress: function (v) {
         state.started = true; state.progress = clamp(v, 0, 1);
         state.target = null; setPlaying(false);
       },
       getState: function () {
-        return { progress: state.progress, particles: PARTICLE_COUNT, languages: data.length, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+        return { progress: state.progress, particles: PARTICLE_COUNT, languages: data.length, color: state.color, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
       }
     };
     window.__flower = controller;
