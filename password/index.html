@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>you are so beautiful</title>
+<link rel="stylesheet" href="../shared/flower.css">
+</head>
+<body>
+<div id="flower-root"></div>
+
+<div class="gate" id="passwordGate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="gate-card" id="gateCard">
+    <div class="flower-emoji" aria-hidden="true">🌸</div>
+    <h2 id="gateTitle">you are so beautiful</h2>
+    <p>This flower is locked. Enter the password to watch it bloom.</p>
+    <form id="passwordForm" autocomplete="off">
+      <input type="password" id="passwordInput" inputmode="numeric" placeholder="••••••••"
+             aria-label="Password" autocomplete="off">
+      <button type="submit" class="primary">Unlock 🌸</button>
+    </form>
+    <div class="gate-error" id="gateError" role="alert"></div>
+  </div>
+</div>
+
+<script src="../shared/beautifulData.js"></script>
+<script src="../shared/flower.js"></script>
+<script>
+(function () {
+  "use strict";
+  // SHA-256 hash of the password only — the plain password is not in this code.
+  // Note: this is a front-end gate only; anyone who can read the source can bypass it.
+  var PASSWORD_HASH = "1fa66fe67a2bb0b9d1e6db60bbacfb39781775332276a3c31e89f3d266efdcd7";
+  var VIDEO_ID = "hN5X4kGhAtU"; // Empire of the Sun — We Are The People (official embed)
+  var START_SECONDS = 187;      // 3:07 — the bridge lyric Hassan asked for
+
+  var flower = window.initFlower(document.getElementById("flower-root"), {
+    data: window.BEAUTIFUL_DATA,
+    kicker: "you are so beautiful × 22,186",
+    titleHtml: 'you are so<br><span class="love">beautiful</span>',
+    ariaLabel: "A flower formed from you are so beautiful phrases in many languages"
+  });
+
+  var gate = document.getElementById("passwordGate");
+  var card = document.getElementById("gateCard");
+  var form = document.getElementById("passwordForm");
+  var input = document.getElementById("passwordInput");
+  var error = document.getElementById("gateError");
+  input.focus();
+
+  function sha256Hex(text) {
+    if (window.crypto && crypto.subtle && window.TextEncoder) {
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (buf) {
+        return Array.from(new Uint8Array(buf)).map(function (b) {
+          return b.toString(16).padStart(2, "0");
+        }).join("");
+      }).catch(function () { return sha256Sync(text); });
+    }
+    // file:// or older browsers: pure-JS fallback so the gate still works offline.
+    return Promise.resolve(sha256Sync(text));
+  }
+
+  // Compact SHA-256 (ASCII input) — fallback only.
+  function sha256Sync(ascii) {
+    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+    var mathPow = Math.pow, maxWord = mathPow(2, 32), result = "";
+    var words = [], asciiBitLength = ascii.length * 8;
+    var hash = sha256Sync.h = sha256Sync.h || [], k = sha256Sync.k = sha256Sync.k || [];
+    var primeCounter = k.length, isComposite = {};
+    for (var candidate = 2; primeCounter < 64; candidate++) {
+      if (!isComposite[candidate]) {
+        for (var i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+        hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+        k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+      }
+    }
+    ascii += "\x80";
+    while (ascii.length % 64 - 56) ascii += "\x00";
+    for (var i = 0; i < ascii.length; i++) {
+      var j = ascii.charCodeAt(i);
+      if (j >> 8) return ""; // ASCII only (the password is digits)
+      words[i >> 2] |= j << ((3 - i) % 4) * 8;
+    }
+    words[words.length] = (asciiBitLength / maxWord) | 0;
+    words[words.length] = asciiBitLength;
+    for (var j = 0; j < words.length;) {
+      var w = words.slice(j, j += 16), oldHash = hash;
+      hash = hash.slice(0, 8);
+      for (var i = 0; i < 64; i++) {
+        var w15 = w[i - 15], w2 = w[i - 2];
+        var a = hash[0], e = hash[4];
+        var temp1 = hash[7]
+          + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25))
+          + ((e & hash[5]) ^ (~e & hash[6]))
+          + k[i]
+          + (w[i] = (i < 16) ? w[i] : (
+              w[i - 16]
+              + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3))
+              + w[i - 7]
+              + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))
+            ) | 0);
+        var temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22))
+          + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+        hash = [(temp1 + temp2) | 0].concat(hash);
+        hash[4] = (hash[4] + temp1) | 0;
+      }
+      for (var i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (var i = 0; i < 8; i++) {
+      for (var j = 3; j + 1; j--) {
+        var b = (hash[i] >> (j * 8)) & 255;
+        result += (b < 16 ? "0" : "") + b.toString(16);
+      }
+    }
+    return result;
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    sha256Hex(input.value).then(function (hash) {
+      if (hash === PASSWORD_HASH) {
+        error.textContent = "";
+        gate.classList.add("hidden");
+        flower.start();
+        flower.showQuote("“I know everything about you / You know everything about me”");
+        startMusic();
+      } else {
+        error.textContent = "Not quite — try again 🌸";
+        card.classList.remove("shake");
+        void card.offsetWidth; // restart the shake animation
+        card.classList.add("shake");
+        input.select();
+      }
+    });
+  });
+
+  // ---- Music: official YouTube embed, created only after unlocking ----
+  var player = null, playerReady = false, muted = false;
+  function startMusic() {
+    var box = document.createElement("div");
+    box.className = "music-box";
+    box.innerHTML =
+      '<div class="music-label">🎵 We Are The People — Empire of the Sun</div>' +
+      '<div id="ytPlayer"></div>' +
+      '<div class="row">' +
+        '<button type="button" id="musicToggle">⏸ Pause music</button>' +
+        '<button type="button" id="musicMute">🔇 Mute</button>' +
+      '</div>' +
+      '<div class="row" id="tapRow" style="display:none">' +
+        '<button type="button" id="tapPlay">▶ Tap to play music</button>' +
+      '</div>' +
+      '<div class="music-label" id="offlineNote" style="display:none;margin-top:6px">' +
+        '🎵 Music needs internet — the flower still works offline 🌸</div>';
+    document.querySelector(".stage-wrap").appendChild(box);
+
+    var tapRow = box.querySelector("#tapRow");
+    var offlineNote = box.querySelector("#offlineNote");
+    function musicUnavailable() {
+      offlineNote.style.display = "block";
+      tapRow.style.display = "none";
+    }
+    if (navigator.onLine === false) musicUnavailable();
+    box.querySelector("#tapPlay").addEventListener("click", function () {
+      if (player && player.playVideo) player.playVideo();
+      tapRow.style.display = "none";
+    });
+    box.querySelector("#musicToggle").addEventListener("click", function () {
+      if (!player || !playerReady) return;
+      if (player.getPlayerState() === 1) { player.pauseVideo(); this.textContent = "▶ Play music"; }
+      else { player.playVideo(); this.textContent = "⏸ Pause music"; }
+    });
+    box.querySelector("#musicMute").addEventListener("click", function () {
+      if (!player || !playerReady) return;
+      muted = !muted;
+      if (muted) { player.mute(); this.textContent = "🔊 Unmute"; }
+      else { player.unMute(); this.textContent = "🔇 Mute"; }
+    });
+
+    function createPlayer() {
+      player = new YT.Player("ytPlayer", {
+        videoId: VIDEO_ID,
+        playerVars: { start: START_SECONDS, autoplay: 1, rel: 0, playsinline: 1 },
+        events: {
+          onReady: function (ev) {
+            playerReady = true;
+            ev.target.playVideo();
+            // If autoplay with sound was blocked, offer a clear tap button.
+            setTimeout(function () {
+              if (player.getPlayerState() !== 1) tapRow.style.display = "flex";
+            }, 1800);
+          },
+          onError: function () { tapRow.style.display = "flex"; }
+        }
+      });
+    }
+    if (window.YT && YT.Player) { createPlayer(); return; }
+    window.onYouTubeIframeAPIReady = createPlayer;
+    var tag = document.createElement("script");
+    tag.src = "https://www.youtube.com/iframe_api";
+    tag.onerror = musicUnavailable;
+    document.head.appendChild(tag);
+    setTimeout(function () {
+      if (!playerReady) {
+        if (navigator.onLine === false) musicUnavailable();
+        else tapRow.style.display = "flex";
+      }
+    }, 6000);
+  }
+})();
+</script>
+</body>
+</html>
