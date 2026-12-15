@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the language of love — I love you</title>
+<link rel="stylesheet" href="../shared/flower.css">
+</head>
+<body>
+<div id="flower-root"></div>
+
+<div class="gate" id="readyGate" role="dialog" aria-modal="true" aria-labelledby="readyTitle">
+  <div class="gate-card">
+    <div class="flower-emoji" aria-hidden="true">🌹</div>
+    <h2 id="readyTitle">are u ready</h2>
+    <p>One flower. Thousands of ways to say it.</p>
+    <button type="button" class="primary" id="readyBtn" style="width:100%">Yes, start 🌸</button>
+  </div>
+</div>
+
+<script src="../shared/languageData.js"></script>
+<script src="../shared/flower.js"></script>
+<script>
+  var flower = window.initFlower(document.getElementById("flower-root"));
+  document.getElementById("readyBtn").addEventListener("click", function () {
+    document.getElementById("readyGate").classList.add("hidden");
+    flower.start();
+  });
+</script>
+</body>
+</html>
