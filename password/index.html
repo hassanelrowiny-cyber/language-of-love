@@ -13,7 +13,7 @@
   <div class="gate-card" id="gateCard">
     <div class="flower-emoji" aria-hidden="true">🌸</div>
     <h2 id="gateTitle">you are so beautiful</h2>
-    <p>This flower is locked. Enter the password to watch it bloom.</p>
+    <p>This bouquet is locked. Enter the password to watch it bloom.</p>
     <form id="passwordForm" autocomplete="off">
       <input type="password" id="passwordInput" inputmode="numeric" placeholder="••••••••"
              aria-label="Password" autocomplete="off">
@@ -33,14 +33,13 @@
   // SHA-256 hash of the password only — the plain password is not in this code.
   // Note: this is a front-end gate only; anyone who can read the source can bypass it.
   var PASSWORD_HASH = "1fa66fe67a2bb0b9d1e6db60bbacfb39781775332276a3c31e89f3d266efdcd7";
-  var VIDEO_ID = "hN5X4kGhAtU"; // Empire of the Sun — We Are The People (official embed)
-  var START_SECONDS = 187;      // 3:07 — the bridge lyric Hassan asked for
+  // Music: Hassan's own MP3, bundled beside this page (works offline).
+  // To swap the song later, replace music.mp3 or point this at a new file.
+  var MUSIC_MP3 = "music.mp3";
 
   var flower = window.initFlower(document.getElementById("flower-root"), {
     data: window.BEAUTIFUL_DATA,
-    kicker: "you are so beautiful × 22,186",
-    titleHtml: 'you are so<br><span class="love">beautiful</span>',
-    ariaLabel: "A flower formed from you are so beautiful phrases in many languages"
+    ariaLabel: "A bouquet of roses formed from you are so beautiful phrases in many languages"
   });
 
   var gate = document.getElementById("passwordGate");
@@ -123,9 +122,10 @@
       if (hash === PASSWORD_HASH) {
         error.textContent = "";
         gate.classList.add("hidden");
-        flower.start();
-        flower.showQuote("“I know everything about you / You know everything about me”");
-        startMusic();
+        flower.pickColor(function () {
+          flower.start();
+          startMusic();
+        });
       } else {
         error.textContent = "Not quite — try again 🌸";
         card.classList.remove("shake");
@@ -136,77 +136,42 @@
     });
   });
 
-  // ---- Music: official YouTube embed, created only after unlocking ----
-  var player = null, playerReady = false, muted = false;
+  // ---- Music: Hassan's MP3, starts on unlock with a gentle fade-in ------
   function startMusic() {
-    var box = document.createElement("div");
-    box.className = "music-box";
-    box.innerHTML =
-      '<div class="music-label">🎵 We Are The People — Empire of the Sun</div>' +
-      '<div id="ytPlayer"></div>' +
-      '<div class="row">' +
-        '<button type="button" id="musicToggle">⏸ Pause music</button>' +
-        '<button type="button" id="musicMute">🔇 Mute</button>' +
-      '</div>' +
-      '<div class="row" id="tapRow" style="display:none">' +
-        '<button type="button" id="tapPlay">▶ Tap to play music</button>' +
-      '</div>' +
-      '<div class="music-label" id="offlineNote" style="display:none;margin-top:6px">' +
-        '🎵 Music needs internet — the flower still works offline 🌸</div>';
-    document.querySelector(".stage-wrap").appendChild(box);
-
-    var tapRow = box.querySelector("#tapRow");
-    var offlineNote = box.querySelector("#offlineNote");
-    function musicUnavailable() {
-      offlineNote.style.display = "block";
-      tapRow.style.display = "none";
-    }
-    if (navigator.onLine === false) musicUnavailable();
-    box.querySelector("#tapPlay").addEventListener("click", function () {
-      if (player && player.playVideo) player.playVideo();
-      tapRow.style.display = "none";
-    });
-    box.querySelector("#musicToggle").addEventListener("click", function () {
-      if (!player || !playerReady) return;
-      if (player.getPlayerState() === 1) { player.pauseVideo(); this.textContent = "▶ Play music"; }
-      else { player.playVideo(); this.textContent = "⏸ Pause music"; }
-    });
-    box.querySelector("#musicMute").addEventListener("click", function () {
-      if (!player || !playerReady) return;
+    if (!MUSIC_MP3) return;
+    var audio = new Audio(MUSIC_MP3);
+    audio.loop = true;
+    audio.volume = 0;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "music-toggle";
+    btn.textContent = "🔊 Music on";
+    btn.setAttribute("aria-label", "Mute music");
+    document.querySelector(".stage-wrap").appendChild(btn);
+    var muted = false;
+    btn.addEventListener("click", function () {
       muted = !muted;
-      if (muted) { player.mute(); this.textContent = "🔊 Unmute"; }
-      else { player.unMute(); this.textContent = "🔇 Mute"; }
+      audio.muted = muted;
+      btn.textContent = muted ? "🔇 Music off" : "🔊 Music on";
+      btn.setAttribute("aria-label", muted ? "Unmute music" : "Mute music");
     });
-
-    function createPlayer() {
-      player = new YT.Player("ytPlayer", {
-        videoId: VIDEO_ID,
-        playerVars: { start: START_SECONDS, autoplay: 1, rel: 0, playsinline: 1 },
-        events: {
-          onReady: function (ev) {
-            playerReady = true;
-            ev.target.playVideo();
-            // If autoplay with sound was blocked, offer a clear tap button.
-            setTimeout(function () {
-              if (player.getPlayerState() !== 1) tapRow.style.display = "flex";
-            }, 1800);
-          },
-          onError: function () { tapRow.style.display = "flex"; }
-        }
-      });
-    }
-    if (window.YT && YT.Player) { createPlayer(); return; }
-    window.onYouTubeIframeAPIReady = createPlayer;
-    var tag = document.createElement("script");
-    tag.src = "https://www.youtube.com/iframe_api";
-    tag.onerror = musicUnavailable;
-    document.head.appendChild(tag);
-    setTimeout(function () {
-      if (!playerReady) {
-        if (navigator.onLine === false) musicUnavailable();
-        else tapRow.style.display = "flex";
-      }
-    }, 6000);
+    audio.play().then(function () {
+      var t0 = performance.now();
+      (function fade() {
+        var k = Math.min(1, (performance.now() - t0) / 2500);
+        audio.volume = 0.85 * k;
+        if (k < 1) requestAnimationFrame(fade);
+      })();
+    }).catch(function () {
+      // Autoplay blocked: turn the button into a play button.
+      btn.textContent = "▶ Play music";
+      btn.onclick = function () {
+        audio.volume = 0.85;
+        audio.play();
+        btn.textContent = "🔊 Music on";
+        btn.onclick = null;
+      };
+    });
   }
 })();
 </script>
