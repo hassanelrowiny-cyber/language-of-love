@@ -1,8 +1,13 @@
 # the language of love 🌸
 
-An interactive animated flower formed from thousands of tiny phrases in many
-languages — a pink rose with a green stem and leaves, drawn as text particles
-on a canvas (no per-sentence DOM elements).
+An interactive **3D** animated flower formed from thousands of tiny phrases
+in many languages — a pink rose with a green stem and leaves, built with
+Three.js WebGL. The phrases are instanced quads sampling one text atlas
+(one draw call for all of them), laid tangent to layered petal bands that
+wrap a spherical rose head (golden-angle phyllotaxis), morphing from a
+closed bud to a round open bloom — stem phrases stay camera-facing so they
+stay legible in close-up —
+with a scripted camera that zooms in and orbits the finished flower.
 
 ## The two versions
 
@@ -18,15 +23,17 @@ on a canvas (no per-sentence DOM elements).
   password, no music.
 - **`index.html`** — a simple chooser linking to both versions.
 
-Both versions share the same flower engine in `shared/`:
+Both versions share the same 3D flower engine in `shared/`:
 `flower.js`, `flower.css`, `languageData.js` ("I love you", 124 languages)
 and `beautifulData.js` ("you are so beautiful", 82 languages). The on-screen
 language counter is computed from the data, so it always shows the real count.
-The sentence counter animates up to 22,186.
+The sentence counter animates up to 22,186. The animation runs
+scattered phrases → converge → stem grows → bud forms → bud opens/blooms →
+camera zoom + orbit → quote, over about 18 seconds.
 
 ## Interactions
 
-- Drag to rotate/tilt, scroll or pinch to zoom
+- Drag to orbit in 3D, scroll or pinch to zoom (OrbitControls)
 - Play / Pause / Replay and a progress slider (controls the sentence count)
 - Stage buttons: **bud → stem → bloom → quote**
 - Flower colours: pink, red, purple, gold
@@ -39,11 +46,11 @@ The sentence counter animates up to 22,186.
 
 **Easiest:** click **Download ZIP** on the home page (or on GitHub use
 **Code → Download ZIP**), unzip it anywhere, and double-click `index.html`.
-It works straight from `file://` — vanilla Canvas 2D + plain CSS/JS, no CDN,
-no ES modules, no `fetch()` of local files, classic `<script src>` tags with
-relative paths only. The only online dependency is the YouTube music embed in
-the password version; offline, the animation still runs and a note says the
-music needs internet.
+It works straight from `file://` — Three.js is bundled locally in
+`shared/vendor/`, with no CDN, no ES modules, no `fetch()` of local files,
+and classic `<script src>` tags with relative paths only. The only online
+dependency is the YouTube music embed in the password version; offline, the
+animation still runs and a note says the music needs internet.
 
 A static server also works, for example:
 
@@ -60,9 +67,12 @@ fallback so the gate also works from `file://`.
 
 ## Tech
 
-Plain HTML/CSS/JavaScript, Canvas 2D text particles (~3,200 rendered
-particles mapped to the 22,186-sentence counter), no build step, no
-dependencies. The only external service is YouTube (music, below).
+Plain HTML/CSS/JavaScript plus **Three.js r128** (MIT licence, bundled in
+`shared/vendor/` with its licence file, including the classic-script
+OrbitControls build) — no build step and no runtime CDN. About 22,000 phrase
+instances on desktop (14,000 on mobile) are drawn as instanced surface-tangent quads from
+one canvas text atlas in a single draw call, mapped to the 22,186-sentence
+counter. The only external service is YouTube (music, below).
 
 ## Important notes
 
