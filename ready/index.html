@@ -13,7 +13,7 @@
   <div class="gate-card">
     <div class="flower-emoji" aria-hidden="true">🌹</div>
     <h2 id="readyTitle">are u ready</h2>
-    <p>One flower. Thousands of ways to say it.</p>
+    <p>One bouquet. Thousands of ways to say it.</p>
     <button type="button" class="primary" id="readyBtn" style="width:100%">Yes, start 🌸</button>
   </div>
 </div>
@@ -23,11 +23,55 @@
 <script src="../shared/languageData.js"></script>
 <script src="../shared/flower.js"></script>
 <script>
+(function () {
+  "use strict";
+  // Music: Hassan's second song, bundled beside this page (works offline).
+  var MUSIC_MP3 = "music.mp3";
   var flower = window.initFlower(document.getElementById("flower-root"));
+
   document.getElementById("readyBtn").addEventListener("click", function () {
     document.getElementById("readyGate").classList.add("hidden");
-    flower.start();
+    flower.pickColor(function () {
+      flower.start();
+      startMusic();
+    });
   });
+
+  function startMusic() {
+    var audio = new Audio(MUSIC_MP3);
+    audio.loop = true;
+    audio.volume = 0;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "music-toggle";
+    btn.textContent = "🔊 Music on";
+    btn.setAttribute("aria-label", "Mute music");
+    document.querySelector(".stage-wrap").appendChild(btn);
+    var muted = false;
+    btn.addEventListener("click", function () {
+      muted = !muted;
+      audio.muted = muted;
+      btn.textContent = muted ? "🔇 Music off" : "🔊 Music on";
+      btn.setAttribute("aria-label", muted ? "Unmute music" : "Mute music");
+    });
+    audio.play().then(function () {
+      var t0 = performance.now();
+      (function fade() {
+        var k = Math.min(1, (performance.now() - t0) / 2500);
+        audio.volume = 0.85 * k;
+        if (k < 1) requestAnimationFrame(fade);
+      })();
+    }).catch(function () {
+      btn.textContent = "▶ Play music";
+      btn.onclick = function () {
+        audio.volume = 0.85;
+        audio.play();
+        btn.textContent = "🔊 Music on";
+        btn.onclick = null;
+      };
+    });
+  }
+})();
 </script>
 </body>
 </html>
