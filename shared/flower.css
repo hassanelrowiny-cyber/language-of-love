@@ -9,15 +9,15 @@ a { color: #ff7ab8; }
 .counters { position: absolute; top: 14px; left: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.55; color: #ffd7ea; text-shadow: 0 1px 8px #000; pointer-events: none; z-index: 5; }
 .counters b { color: #fff; font-weight: 600; }
 
-.title-block { position: absolute; left: 0; right: 0; bottom: 118px; text-align: center; pointer-events: none; z-index: 4; padding: 0 16px; }
+.title-block { position: absolute; left: 0; right: 0; bottom: 158px; text-align: center; pointer-events: none; z-index: 4; padding: 0 16px; }
 .title-block .kicker { letter-spacing: .35em; font-size: 11px; color: #ff9ec7; text-transform: uppercase; }
 .title-block h1 { margin: 4px 0 6px; font-size: clamp(28px, 6vw, 52px); font-weight: 650; line-height: 1.05; text-shadow: 0 2px 24px rgba(0,0,0,.9); }
 .title-block h1 .love { color: #ff5fa8; }
 .title-block .sub { display: inline-block; border: 1px solid rgba(74,222,128,.55); color: #86efac; border-radius: 999px; padding: 4px 14px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: rgba(0,0,0,.55); }
 
-.phrase-pop { position: absolute; left: 50%; top: 16%; transform: translate(-50%, -50%) scale(.96); text-align: center; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .35s ease, transform .35s ease; max-width: 92vw; }
+.phrase-pop { position: absolute; left: 50%; top: clamp(150px, 23dvh, 205px); transform: translate(-50%, -50%) scale(.96); text-align: center; z-index: 9; pointer-events: none; opacity: 0; transition: opacity .35s ease, transform .35s ease; width: max-content; max-width: min(92vw, 900px); padding: 14px 24px 16px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,122,184,.28); border-radius: 24px; backdrop-filter: blur(6px); }
 .phrase-pop.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.phrase-pop .phrase { font-size: clamp(26px, 6vw, 54px); font-weight: 700; text-shadow: 0 2px 30px #000, 0 0 42px rgba(255,95,168,.65); }
+.phrase-pop .phrase { font-size: clamp(22px, min(5vw, 7dvh), 48px); font-weight: 700; line-height: 1.12; text-wrap: balance; overflow-wrap: break-word; text-shadow: 0 2px 30px #000, 0 0 42px rgba(255,95,168,.65); }
 .phrase-pop .lang { margin-top: 6px; letter-spacing: .3em; text-transform: uppercase; font-size: 12px; color: #ffd7ea; }
 
 .controls { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 7; width: min(980px, 96vw); background: rgba(10,10,14,.72); border: 1px solid rgba(255,255,255,.14); border-radius: 16px; padding: 10px 12px; backdrop-filter: blur(8px); }
@@ -59,8 +59,17 @@ label.toggle input { accent-color: #ff5fa8; }
 .music-box iframe { width: 100%; height: 90px; border: 0; border-radius: 8px; display: block; background: #111; }
 .music-box .row { display: flex; gap: 6px; margin-top: 6px; }
 .music-box button { flex: 1; padding: 5px 6px; font-size: 12px; }
-.quote-line { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); z-index: 5; text-align: center; font-style: italic; color: #ffe4f1; text-shadow: 0 2px 18px #000; font-size: clamp(14px, 2.6vw, 20px); pointer-events: none; width: min(760px, 92vw); opacity: 0; transition: opacity .8s ease; }
+.quote-line { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 5; text-align: center; font-style: italic; color: #ffe4f1; text-shadow: 0 2px 18px #000; font-size: clamp(13px, 1.8vw, 18px); line-height: 1.35; pointer-events: none; width: min(560px, 92vw); padding: 6px 16px; background: rgba(0,0,0,.45); border-radius: 999px; backdrop-filter: blur(4px); opacity: 0; transition: opacity .8s ease; }
 .quote-line.show { opacity: 1; }
+/* Wide screens: keep the quote clear of the counters (left) and music box (right) */
+@media (min-width: 901px) {
+  .quote-line { top: 16px; width: min(640px, calc(100vw - 440px)); }
+}
+/* Short landscape: quote stays pinned to the top, pop sits safely below it */
+@media (max-height: 560px) {
+  .phrase-pop { top: 152px; padding: 10px 20px 12px; }
+  .phrase-pop .phrase { font-size: clamp(20px, min(4.5vw, 8dvh), 36px); }
+}
 
 /* Chooser page */
 .chooser { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 20px; background: radial-gradient(ellipse at 50% 35%, #1d0b18 0%, #000 65%); }
@@ -78,8 +87,14 @@ label.toggle input { accent-color: #ff5fa8; }
   .title-block { bottom: 218px; }
   .title-block h1 { font-size: 30px; }
   .title-block .sub { font-size: 10px; }
-  .music-box { width: 132px; top: auto; bottom: 178px; right: 10px; }
-  .music-box iframe { height: 68px; }
+  /* Music top-right (was bottom, where it could cover the controls/title);
+     quote narrows to the space left of it, below the counters. */
+  .music-box { width: 124px; top: 14px; bottom: auto; right: 10px; padding: 6px; }
+  .music-box .music-label { font-size: 10px; }
+  .music-box iframe { height: 62px; }
+  .quote-line { top: 58px; left: 14px; transform: none; width: calc(100vw - 156px); font-size: 13px; padding: 6px 10px; border-radius: 16px; text-align: center; }
+  .phrase-pop { top: clamp(215px, 31dvh, 290px); padding: 12px 18px 14px; }
+  .phrase-pop .phrase { font-size: clamp(22px, 7.5vw, 34px); }
   .counters { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
